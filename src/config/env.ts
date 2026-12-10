@@ -1,8 +1,7 @@
 import dotenv from "dotenv";
 import path from "path";
 
-
-//console.log("Current working directory:", process.cwd());
+console.log("Current working directory:", process.cwd());
 dotenv.config({
   path: path.join(process.cwd(), ".env"),
 });
