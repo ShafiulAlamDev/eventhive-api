@@ -12,20 +12,14 @@ const signUpUser = async (req: Request, res: Response) => {
       data: result.rows[0],
     });
   } catch (error: any) {
-    console.error("auth controller error-----------");
-    console.error(error);
+    //console.error("auth controller error-----------");
+    //console.error(error);
     sendResponse(res, {
       statusCode: error.statusCode || 500,
       success: false,
       message: error?.message,
       error: error.errors || error,
     });
-
-    // res.status(error.statusCode || 500).json({
-    //   success: false,
-    //   message: error?.message,
-    //   error: error.errors || error,
-    // });
   }
 };
 
@@ -34,9 +28,7 @@ const signUpUser = async (req: Request, res: Response) => {
 const loginUser = async (req: Request, res: Response) => {
   try {
     const result = await authService.loginUserIntoDB(req.body);
-
    // const { refreshToken } = result;
-
     // res.cookie("refreshToken", refreshToken, {
     //   secure: false, // http -> false , https -> true / In Production -> true
     //   httpOnly: true, // Prevent XSS attack
@@ -45,19 +37,17 @@ const loginUser = async (req: Request, res: Response) => {
     //   path: "/",
     //   domain: "localhost", // .example.com
     // });
-
     sendResponse(res, {
       statusCode: 200,
       success: true,
-      message: "EventHive User login successfully!",
+      message: "Login successful",
       data: result,
     });
   } catch (error: any) {
-    sendResponse(res, {
-      statusCode: 500,
+    res.status(error.statusCode || 500).json({
       success: false,
-      message: error?.message,
-      error: error,
+      message: error?.message || "Internal Server Error",
+      ...(error?.errors ? { errors: error.errors } : {}),
     });
   }
 };

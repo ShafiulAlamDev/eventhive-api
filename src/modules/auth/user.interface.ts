@@ -7,12 +7,7 @@ export interface IUser {
   role?: Role;
 }
 
-
-
-//export type Role = "attendee" | "organizer";
-
-// Data accepted during signup
-export interface ISignupPayload {
+export interface ISignupUserPayload {
   name: string;
   email: string;
   password: string;
@@ -20,24 +15,13 @@ export interface ISignupPayload {
 }
 
 // Data accepted during login
-export interface ILoginPayload {
-  email: string;
-  password: string;
+export interface ILoginUserPayload {
+  email?: string;
+  password?: string;
 }
 
-// A row from the users table
-// export interface IUser {
-//   id: number;
-//   name: string;
-//   email: string;
-//   password: string;
-//   role: Role;
-//   created_at: Date;
-//   updated_at: Date;
-// }
-
 // Safe user data returned without the password
-export type IUserResponse = Omit<IUser, "password">;
+export type IUserResponse = Omit<ISignupUserPayload, "password">;
 
 // Data stored in the JWT
 export interface IJwtPayload {

@@ -3,70 +3,70 @@ import jwt, { type JwtPayload } from "jsonwebtoken";
 import config from "../config/env";
 import { pool } from "../config/db";
 import type { Role } from "../types";
-
-
+import { AppError } from "../utils/AppError";
 
 const auth = (...roles: Role[]) => {
   return async (req: Request, res: Response, next: NextFunction) => {
     try {
-      // console.log(roles); ["admin"]
-      // 1-> Check if the token exists
-      // 2-> Verify Token
-      // 3-> Check if the user exists
-      // 4-> Is the user status Active
+      const header = req.headers.authorization;
+      if (!header) throw new AppError(401, "Authentication required");
 
-      //console.log(req.headers.authorization);
-      const token = req.headers.authorization;
+      const token = header.startsWith("Bearer ")
+        ? header.slice(7).trim()
+        : header.trim();
+
       if (!token) {
-        return res.status(401).json({
-          success: false,
-          message: "Unauthorized access!!",
-        });
+        throw new AppError(401, "Authentication required");
       }
-      const decode = jwt.verify(
+
+      const decoded = jwt.verify(
         token as string,
         config.jwt_secret,
       ) as JwtPayload;
-      // console.log(decode);
+
+     
+
+      if (
+        typeof decoded === "string" ||
+        !Number.isInteger(decoded.id) ||
+        (decoded.role !== "attendee" && decoded.role !== "organizer")
+      ) {
+        throw new AppError(401, "Invalid token");
+      }
+     
 
       const user = await pool.query(
         `
-    SELECT * FROM users WHERE email=$1
+    SELECT * FROM users WHERE id=$1
     `,
-        [decode.email],
+        [decoded.id],
       );
-      //   console.log(user.rows[0]);
-      if (user.rowCount === 0) {
-        return res.status(404).json({
-          success: false,
-          message: "User not found!!",
-        });
+
+      //console.log(user.rows[0]);
+
+
+      if (user.rowCount === 0) {        
+         throw new AppError(404, "User not found!!");
       }
-      if (!user.rows[0].is_active) {
+
+     if (roles.length && !roles.includes(user.rows[0].role)) {
         return res.status(403).json({
           success: false,
-          message: "Forbidden!!",
+          message: "caller is not an organizer",
         });
       }
-
-      // roles = ["admin", "agent", "user"]
-      // user.role = "admin"
-      if (roles.length && !roles.includes(user.rows[0].role)) {
-        return res.status(401).json({
-          success: false,
-          message: "Unauthorized access!!",
-        });
-      }
-
-      //console.log(req);  req : { body : ""}
-      req.user = decode;
-      //console.log(req);  req : { body : "", user : ""}
-
+      req.user = decoded;
       next();
     } catch (error) {
+      if (
+        error instanceof jwt.JsonWebTokenError ||
+        error instanceof jwt.TokenExpiredError ||
+        error instanceof jwt.NotBeforeError
+      ) {
+        return next(new AppError(401, "Invalid or expired token"));
+      }
       next(error);
     }
   };
 };
-
 export default auth;

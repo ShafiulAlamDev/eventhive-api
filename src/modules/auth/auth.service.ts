@@ -2,101 +2,130 @@ import bcrypt from "bcryptjs";
 import { pool } from "../../config/db";
 import jwt, { type JwtPayload, type SignOptions } from "jsonwebtoken";
 import config from "../../config/env";
-
-import type { IUser } from "./user.interface";
+//port type { IUser } from "./user.interface";
+import type { ISignupUserPayload, ILoginUserPayload } from "./user.interface";
 import { AppError } from "../../utils/AppError";
 
-const signUpUserIntoDB = async (payload: IUser) => {
-  console.log("auth  servive payload", payload);
-  const { name, email, password, role } = payload;
+/**
+ * signUp user into database and generate JWT token
+ * @param payload
+ * @returns
+ */
+
+const signUpUserIntoDB = async (payload: ISignupUserPayload) => {
+  const { name, email, password, role } = payload || {};
+
+  // 400 validation failure
+  const errors: { field: string; message: string }[] = [];
+
+  if (!name || typeof name !== "string" || !name.trim()) {
+    errors.push({ field: "name", message: "Name is required" });
+  }
+
+  if (!email || typeof email !== "string" || !email.trim()) {
+    errors.push({ field: "email", message: "Email is required" });
+  } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+    errors.push({ field: "email", message: "Invalid email format" });
+  }
+
+  if (!password || typeof password !== "string" || !password.trim()) {
+    errors.push({ field: "password", message: "Password is required" });
+  } else if (password.length < 6) {
+    errors.push({
+      field: "password",
+      message: "Password must be at least 6 characters",
+    });
+  }
+
+  if (role !== undefined && role !== "attendee" && role !== "organizer") {
+    errors.push({
+      field: "role",
+      message: "Role must be either 'attendee' or 'organizer'",
+    });
+  }
+
+  if (errors.length > 0) {
+    throw new AppError(400, "Validation Error", errors);
+  }
+
+  const normalizedName = name!.trim();
+  const normalizedEmail = email!.trim();
 
   const userObj = await pool.query("SELECT id FROM users WHERE email = $1", [
-    payload.email,
+    normalizedEmail,
   ]);
-  if (userObj.rows.length)
+  if (userObj.rows.length) {
     throw new AppError(409, "Duplicated email found", [
       { field: "email", message: "Email already registered" },
     ]);
+  }
 
-  console.log(password);
-
-  const hashPassword = await bcrypt.hash(password, 10);
-  console.log(hashPassword);
-
+  const hashPassword = await bcrypt.hash(password!, 10);
   const result = await pool.query(
     `
-  INSERT INTO users (name,email,password,role) VALUES
-  ($1,$2,$3,COALESCE($4,'user')) RETURNING * 
+    INSERT INTO users (name, email, password, role) VALUES
+    ($1, $2, $3, COALESCE($4, 'attendee')) RETURNING *
     `,
-    [name, email, hashPassword, role],
+    [normalizedName, normalizedEmail, hashPassword, role ?? null],
   );
-  console.log("auth service result  ", result);
+
   delete result.rows[0].password;
   return result;
 };
 
-const loginUserIntoDB = async (payload: {
-  email: string;
-  password: string;
-}) => {
-  // Check if the user exist -> Done
-  // Check if the password match -> Done
-  // Check the user status -> Done
-  // If pass all then generate jwt token -> Done
+/**
+ * Login user into database and generate JWT token
+ * @param payload
+ * @returns
+ */
+const loginUserIntoDB = async (payload: ILoginUserPayload) => {
+  const { email, password } = payload || {};
 
-  const { email, password } = payload;
-
-  const user = await pool.query(
-    `
-    SELECT * FROM users WHERE email=$1    
-        `,
-    [email],
-  );
-  console.log(user.rows[0]);
+  // 400 validation failure
+  const errors: { field: string; message: string }[] = [];
+  if (!email || typeof email !== "string" || !email.trim()) {
+    errors.push({ field: "email", message: "Email is required" });
+  } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+    errors.push({ field: "email", message: "Invalid email format" });
+  }
+  if (!password || typeof password !== "string" || !password.trim()) {
+    errors.push({ field: "password", message: "Password is required" });
+  }
+  if (errors.length > 0) {
+    throw new AppError(400, "Validation Error", errors);
+  }
+  const normalizedEmail = email!.trim();
+  const user = await pool.query(`SELECT * FROM users WHERE email=$1`, [
+    normalizedEmail,
+  ]);
   if (user.rowCount === 0) {
-    throw new Error("Invalid credentials!!");
+    throw new AppError(401, "Invalid email or password");
   }
-
-  const matchPassword = await bcrypt.compare(password, user.rows[0].password);
-
+  const matchPassword = await bcrypt.compare(password!, user.rows[0].password);
   if (!matchPassword) {
-    throw new Error("Invalid credentials!!");
-  }
-  //  console.log(user.rows[0].is_Active);
-  if (!user.rows[0].is_active) {
-    throw new Error("Access denied!!");
+    throw new AppError(401, "Invalid email or password");
   }
 
   const jwtPayload = {
     id: user.rows[0].id,
-    //name: user.rows[0].name,
-    //email: user.rows[0].email,
     role: user.rows[0].role,
   };
 
-  const accessToken = jwt.sign(jwtPayload, config.jwt_secret, {
-    expiresIn: config.jwt_expires_in as NonNullable<
-      SignOptions["expiresIn"]
-    >,
+  const token = jwt.sign(jwtPayload, config.jwt_secret, {
+    expiresIn: config.jwt_expires_in as NonNullable<SignOptions["expiresIn"]>,
   });
 
-  // const refreshToken = jwt.sign(jwtPayload, config.refresh_secret, {
-  //   expiresIn: "10d",
-  // });
-
-  //return { accessToken, refreshToken, user: user.rows[0] };
-
-  return { accessToken, user: user.rows[0] };
+  delete user.rows[0].password;
+  delete user.rows[0].created_at;
+  delete user.rows[0].updated_at;
+  return { token, user: user.rows[0] };
 };
 
 const generateAccessToken = async (token: string) => {
   if (!token) {
-    throw new Error("Unauthorized access!!");
+    throw new AppError(401, "Unauthorized access!!");
   }
-  const decode = jwt.verify(
-    token as string,
-    config.refresh_secret,
-  ) as JwtPayload;
+  const decode = jwt.verify(token as string, config.jwt_secret) as JwtPayload;
   // console.log(decode);
 
   const user = await pool.query(
@@ -107,10 +136,10 @@ const generateAccessToken = async (token: string) => {
   );
   //   console.log(user.rows[0]);
   if (user.rowCount === 0) {
-    throw new Error("User not found!!");
+    throw new AppError(404, "User not found!!");
   }
   if (!user.rows[0].is_active) {
-    throw new Error("Forbidden!!");
+    throw new AppError(403, "Forbidden!!");
   }
 
   const jwtPayload = {
