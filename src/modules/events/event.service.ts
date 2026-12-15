@@ -90,15 +90,16 @@ const createEventIntoDB = async (eventData: interfaceCreateEvent) => {
   return result.rows[0];
 };
 
-
-
 const getSingleEventFromDB = async (id: any) => {
-    const eventId = Number(id);
-    if (!id || !Number.isInteger(eventId) || eventId <= 0) {
-      throw new AppError(400, "Invalid event id provided. Please provide a valid positive integer.");
-    }
+  const eventId = Number(id);
+  if (!id || !Number.isInteger(eventId) || eventId <= 0) {
+    throw new AppError(
+      400,
+      "Invalid event id provided. Please provide a valid positive integer.",
+    );
+  }
 
-    const result = await pool.query(
+  const result = await pool.query(
     `
     SELECT
       e.id,
@@ -150,9 +151,6 @@ const getSingleEventFromDB = async (id: any) => {
   };
 };
 
-
-
-
 const updateEventIntoDB = async (
   eventId: number,
   organizerId: number,
@@ -161,15 +159,15 @@ const updateEventIntoDB = async (
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
-    const existingResult = await client.query(
+    const eventObj = await client.query(
       `SELECT id, organizer_id, total_seats, available_seats FROM events WHERE id = $1 FOR UPDATE`,
       [eventId],
     );
-    if (existingResult.rowCount === 0) {
+    if (eventObj.rowCount === 0) {
       throw new AppError(404, "Event not found");
     }
-    const existingEvent = existingResult.rows[0];
-    if (existingEvent.organizer_id !== organizerId) {
+    const currentEvent = eventObj.rows[0];
+    if (currentEvent.organizer_id !== organizerId) {
       throw new AppError(403, "You are not authorized to update this event");
     }
     const updates: string[] = [];
@@ -235,9 +233,63 @@ const updateEventIntoDB = async (
 };
 
 
+
+const deleteEventFromDB = async (eventId: number, organizerId: number) => {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+
+    const currentEvent = await client.query(
+      `SELECT id, organizer_id FROM events WHERE id = $1 FOR UPDATE`,
+      [eventId],
+    );
+
+    if (currentEvent.rowCount === 0) {
+      throw new AppError(404, "Event not found");
+    }
+
+    if (currentEvent.rows[0].organizer_id !== organizerId) {
+      throw new AppError(403, "You are not authorized to delete this event");
+    }
+
+    const confirmedBookingsList = await client.query(
+      `
+      SELECT 1
+      FROM bookings
+      WHERE event_id = $1 AND status = 'confirmed'
+      LIMIT 1
+      `,
+      [eventId],
+    );
+
+    if (confirmedBookingsList.rowCount && confirmedBookingsList.rowCount > 0) {
+      throw new AppError(
+        400,
+        "Event has confirmed bookings ",
+      );
+    }
+
+    // Cancelled bookings are removed automatically via ON DELETE CASCADE
+    await client.query(`DELETE FROM events WHERE id = $1`, [eventId]);
+
+    await client.query("COMMIT");
+    return null;
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+};
+
+
+
+
+
 export const eventService = {
   getAllEventsFromDB,
   createEventIntoDB,
   getSingleEventFromDB,
   updateEventIntoDB,
+  deleteEventFromDB,
 };

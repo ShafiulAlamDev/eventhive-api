@@ -7,9 +7,10 @@ import express, {
 import { authRoute } from "./modules/auth/auth.route";
 import { eventRoute } from "./modules/events/event.route";
 import logger from "./middleware/logger";
-import globalErrorHandler from "./middleware/globalErrorHandler";
+import globalErrorHandler, { routeNotFoundHandler } from "./middleware/globalErrorHandler";
 import cors from "cors";
 import cookieParser from "cookie-parser";
+import { bookingRoute } from "./modules/bookings/booking.route";
 const app: Application = express();
 
 const corsOptions = {
@@ -34,6 +35,8 @@ app.get("/", (req: Request, res: Response) => {
   });
 });
 
+app.use("/api/v1/bookings", bookingRoute);
 // Global Error Handling Middleware
+app.use(routeNotFoundHandler);
 app.use(globalErrorHandler);
 export default app;
