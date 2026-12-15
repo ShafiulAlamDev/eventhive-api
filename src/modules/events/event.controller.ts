@@ -1,6 +1,7 @@
 import type { Request, Response } from "express";
 import { eventService } from "./event.service";
 import sendResponse from "../../utils/sencResponse";
+import { AppError } from "../../utils/AppError";
 
 /**
  * getAllEvents - Controller function to get all events from the database
@@ -77,8 +78,46 @@ const getSingleEvent = async (req: Request, res: Response) => {
   }
 };
 
+
+const updateEvent = async (req: Request, res: Response) => {
+  try {
+    const idParam = req.params.id;
+    const eventId = Number(idParam);
+
+    if (!idParam || !Number.isInteger(eventId) || eventId <= 0) {
+      throw new AppError(400, "Invalid event ID");
+    }
+
+    const organizerId = req.user?.id;
+    if (!organizerId) {
+      throw new AppError(401, "Authentication required");
+    }
+
+    const result = await eventService.updateEventIntoDB(
+      eventId,
+      organizerId,
+      req.body,
+    );
+
+    sendResponse(res, {
+      statusCode: 200,
+      success: true,
+      message: "Event updated successfully",
+      data: result,
+    });
+  } catch (error: any) {
+    sendResponse(res, {
+      statusCode: error.statusCode || 500,
+      success: false,
+      message: error?.message || "Internal Server Error",
+      error: error.errors || error,
+    });
+  }
+};
+
 export const eventController = {
   getAllEvents,
   createEvent,
   getSingleEvent,
+    updateEvent,
 };

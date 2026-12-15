@@ -13,6 +13,16 @@ interface interfaceCreateEvent {
   organizer_id: number;
 }
 
+interface IUpdateEventPayload {
+  title?: string;
+  description?: string;
+  category?: string;
+  date?: string;
+  location?: string;
+  total_seats?: number;
+  price?: number;
+}
+
 const getAllEventsFromDB = async (search?: string) => {
   const searchText = search?.trim();
 
@@ -140,8 +150,94 @@ const getSingleEventFromDB = async (id: any) => {
   };
 };
 
+
+
+
+const updateEventIntoDB = async (
+  eventId: number,
+  organizerId: number,
+  payload: IUpdateEventPayload,
+) => {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const existingResult = await client.query(
+      `SELECT id, organizer_id, total_seats, available_seats FROM events WHERE id = $1 FOR UPDATE`,
+      [eventId],
+    );
+    if (existingResult.rowCount === 0) {
+      throw new AppError(404, "Event not found");
+    }
+    const existingEvent = existingResult.rows[0];
+    if (existingEvent.organizer_id !== organizerId) {
+      throw new AppError(403, "You are not authorized to update this event");
+    }
+    const updates: string[] = [];
+    const values: any[] = [];
+    let paramIndex = 1;
+    const directFields = [
+      "title",
+      "description",
+      "category",
+      "date",
+      "location",
+      "price",
+    ] as const;
+    for (const field of directFields) {
+      if (payload[field] !== undefined) {
+        const val =
+          typeof payload[field] === "string"
+            ? payload[field].trim()
+            : payload[field];
+        updates.push(`${field} = $${paramIndex++}`);
+        values.push(val);
+      }
+    }
+    if (payload.total_seats !== undefined) {
+      const soldResult = await client.query(
+        `
+        SELECT COALESCE(SUM(tickets_booked), 0)::int AS sold
+        FROM bookings
+        WHERE event_id = $1 AND status = 'confirmed'
+        `,
+        [eventId],
+      );
+      const sold: number = soldResult.rows[0].sold;
+      const newAvailableSeats = payload.total_seats - sold;
+      if (newAvailableSeats < 0) {
+        throw new AppError(
+          400,
+          `total_seats (${payload.total_seats}) cannot be lower than confirmed tickets already sold (${sold})`,
+        );
+      }
+      updates.push(`total_seats = $${paramIndex++}`);
+      values.push(payload.total_seats);
+      updates.push(`available_seats = $${paramIndex++}`);
+      values.push(newAvailableSeats);
+    }
+    updates.push(`updated_at = CURRENT_TIMESTAMP`);
+    values.push(eventId);
+    const updateQuery = `
+      UPDATE events
+      SET ${updates.join(", ")}
+      WHERE id = $${paramIndex}
+      RETURNING *;
+    `;
+    const updatedResult = await client.query(updateQuery, values);
+    await client.query("COMMIT");
+    return updatedResult.rows[0];
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+};
+
+
 export const eventService = {
   getAllEventsFromDB,
   createEventIntoDB,
   getSingleEventFromDB,
+  updateEventIntoDB,
 };
