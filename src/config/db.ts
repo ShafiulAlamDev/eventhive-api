@@ -60,7 +60,6 @@ export const initDB = async () => {
 );
      `);
 
-
     console.log("EventHive Database connected!!");
   } catch (error) {
     console.log(error);

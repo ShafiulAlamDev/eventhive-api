@@ -7,7 +7,7 @@ A scalable, modular RESTful backend API for managing community events, ticket re
 ## 🔗 Links
 
 - **GitHub Repository:** https://github.com/ShafiulAlamDev/eventhive-api/tree/main
-- **Live Deployment:** `https://eventhive-api.onrender.com` *(update with your live URL)*
+- **Live Deployment:** https://eventhive-api-iota.vercel.app/
 - **Technical Interview Video:** `https://drive.google.com/...` *(update with your public video link)*
 
 ---
