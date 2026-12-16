@@ -9,10 +9,6 @@ import { AppError } from "../../utils/AppError";
  * @param res
  */
 const getAllEvents = async (req: Request, res: Response) => {
-  //console.log("From Controller", req.user);
-
-  console.log("getAllEvents", req);
-
   try {
     const search =
       typeof req.query.search === "string" ? req.query.search : undefined;
@@ -23,25 +19,28 @@ const getAllEvents = async (req: Request, res: Response) => {
       data: result.rows,
     });
   } catch (error: any) {
-    res.status(500).json({
+    // res.status(500).json({
+    //   success: false,
+    //   message: error?.message,
+    //   error: error,
+    // });
+
+    sendResponse(res, {
+      statusCode: error.statusCode || 500,
       success: false,
       message: error?.message,
-      error: error,
+      error: error.errors || error,
     });
+
   }
 };
 
 const createEvent = async (req: Request, res: Response) => {
   try {
-    // console.log("From Controller --req--", req);
     const formData = req.body;
     formData.organizer_id = req.user?.id; // Assuming req.user is populated by the auth middleware
     formData.available_seats = formData.total_seats; // Set available_seats to total_seats
-
     const result = await eventService.createEventIntoDB(formData);
-
-    // console.log("From Controller --result--", result);
-
     sendResponse(res, {
       statusCode: 201,
       success: true,
@@ -77,7 +76,6 @@ const getSingleEvent = async (req: Request, res: Response) => {
     });
   }
 };
-
 
 const updateEvent = async (req: Request, res: Response) => {
   try {
@@ -146,7 +144,6 @@ const deleteEvent = async (req: Request, res: Response) => {
     });
   }
 };
-
 
 export const eventController = {
   getAllEvents,

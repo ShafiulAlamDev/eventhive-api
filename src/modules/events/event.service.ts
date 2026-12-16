@@ -13,7 +13,7 @@ interface interfaceCreateEvent {
   organizer_id: number;
 }
 
-interface IUpdateEventPayload {
+interface interfaceUpdateEvent {
   title?: string;
   description?: string;
   category?: string;
@@ -154,7 +154,7 @@ const getSingleEventFromDB = async (id: any) => {
 const updateEventIntoDB = async (
   eventId: number,
   organizerId: number,
-  payload: IUpdateEventPayload,
+  payload: interfaceUpdateEvent,
 ) => {
   const client = await pool.connect();
   try {
@@ -232,8 +232,6 @@ const updateEventIntoDB = async (
   }
 };
 
-
-
 const deleteEventFromDB = async (eventId: number, organizerId: number) => {
   const client = await pool.connect();
   try {
@@ -263,10 +261,7 @@ const deleteEventFromDB = async (eventId: number, organizerId: number) => {
     );
 
     if (confirmedBookingsList.rowCount && confirmedBookingsList.rowCount > 0) {
-      throw new AppError(
-        400,
-        "Event has confirmed bookings ",
-      );
+      throw new AppError(400, "Event has confirmed bookings ");
     }
 
     // Cancelled bookings are removed automatically via ON DELETE CASCADE
@@ -281,10 +276,6 @@ const deleteEventFromDB = async (eventId: number, organizerId: number) => {
     client.release();
   }
 };
-
-
-
-
 
 export const eventService = {
   getAllEventsFromDB,

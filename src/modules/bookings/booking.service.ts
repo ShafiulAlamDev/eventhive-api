@@ -1,14 +1,14 @@
 import { pool } from "../../config/db";
 import { AppError } from "../../utils/AppError";
 
-interface createBookingPayload {
+interface interfaceCreateBooking {
   event_id: number;
   tickets_booked: number;
 }
 
 const createBookingIntoDB = async (
   attendeeId: number,
-  payload: createBookingPayload,
+  payload: interfaceCreateBooking,
 ) => {
   const { event_id, tickets_booked } = payload;
   const client = await pool.connect();
