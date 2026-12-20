@@ -22,6 +22,8 @@
 ## 🚨 HTTP Status Codes
 ## 🔒 Security Notes
 
+vercel : https://eventhive-api-iota.vercel.app/
+
 
 
 
